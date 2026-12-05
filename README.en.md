@@ -1,8 +1,8 @@
+[中文](README.md) | **English**
+
 # Fair Strike Widescreen Patch
 
 Unofficial tool that enables 16:9 / 16:10 widescreen rendering for Fair Strike while still filtering 21:9 and 4:3.
-
-中文：[README.md](README.md)
 
 ## Supported Resolutions
 

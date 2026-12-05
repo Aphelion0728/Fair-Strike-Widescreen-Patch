@@ -1,8 +1,8 @@
-# 《空中打击：反恐战队》宽屏补丁
+**中文** | [English](README.en.md)
 
-非官方补丁，用于为《空中打击：反恐战队》（Fair Strike）Steam版启用 16:9 / 16:10 宽屏渲染。
+# Fair Strike 宽屏补丁工具
 
-English: [README.en.md](README.en.md)
+非官方工具，用于为《空中打击：反恐战队》（Fair Strike）启用 16:9 / 16:10 宽屏渲染，同时保持 21:9、4:3 仍被过滤。
 
 ## 支持的分辨率
 
