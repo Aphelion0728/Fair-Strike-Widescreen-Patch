@@ -1,0 +1,13 @@
+# Game-derived assets are not redistributed
+src/assets/
+
+# Build intermediates
+build/obj/
+build/*.exe
+build/*.png
+build/t/
+
+# Local game files and backups
+Engine.dll
+FS.exe
+*.bak_16x9_16x10
