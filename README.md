@@ -2,11 +2,20 @@
 
 # 《空中打击：反恐战队》宽屏补丁
 
-**中文** · [English](README.en.md)
+为 Steam 版启用 16:9 / 16:10 宽屏渲染
 
-Windows 10 / 11 x64 · 单文件 exe · MIT
+<a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/tag/v1.0.0"><img alt="release v1.0.0" src="https://img.shields.io/badge/release-v1.0.0-2ea44f?style=flat-square"></a>
+<a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/tag/v1.0.0"><img alt="Windows 10/11 x64" src="https://img.shields.io/badge/Windows-10%2F11%20x64-0078D4?style=flat-square&logo=windows&logoColor=white"></a>
+<a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/tag/v1.0.0"><img alt="portable single EXE" src="https://img.shields.io/badge/portable-single%20EXE-f9a825?style=flat-square"></a>
+<img alt="native Win32 UI" src="https://img.shields.io/badge/UI-native%20Win32-6f42c1?style=flat-square">
+<a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/blob/main/LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/Aphelion0728/Fair-Strike-Widescreen-Patch?style=flat-square&label=license"></a>
+<a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/Aphelion0728/Fair-Strike-Widescreen-Patch?style=flat-square&label=stars&logo=github"></a>
+<a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases"><img alt="release downloads" src="https://img.shields.io/github/downloads/Aphelion0728/Fair-Strike-Widescreen-Patch/total?style=flat-square&label=downloads&logo=github"></a>
 
-[下载](#下载) · [安装与还原](#安装与还原) · [常见问题](#常见问题) · [从源码构建](#从源码构建)
+[下载](#下载) · [界面与操作](#界面与操作) · [常见问题](#常见问题) · [English](README.en.md)
+
+<a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/download/v1.0.0/FairStrikeWidePatch.exe"><img alt="Download Windows x64" src="https://img.shields.io/badge/Download-Windows%20x64-2ea44f?style=for-the-badge&logo=windows&logoColor=white"></a>
+<a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/download/v1.0.0/FairStrikeWidePatch.exe"><img alt="Download v1.0.0" src="https://img.shields.io/badge/Download-v1.0.0-181717?style=for-the-badge&logo=github&logoColor=white"></a>
 
 </div>
 
@@ -53,8 +62,8 @@ Windows 10 / 11 x64 · 单文件 exe · MIT
 | :--- | :--- | :--- |
 | 16:9 | 1920×1080、2560×1440、3840×2160 | 支持 |
 | 16:10 | 1920×1200、2560×1600 | 支持 |
-| 21:9 | 2560×1080、3440×1440 | 不支持 |
-| 4:3 | 1024×768、1600×1200 | 游戏原版分辨率 |
+| 21:9 | 2560×1080、3440×1440 | 不支持，继续过滤 |
+| 4:3 | 1024×768、1600×1200 | 不支持，继续过滤 |
 
 ## 安装与还原
 
