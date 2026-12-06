@@ -13,7 +13,7 @@
 
 [下载](#下载) · [界面与操作](#界面与操作) · [常见问题](#常见问题) · [English](README.en.md)
 
-<a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/download/v1.0.0/FairStrikeWidePatch.exe"><img alt="Download FairStrikeWidePatch.exe" src="https://img.shields.io/badge/Download-Windows%20x64-2ea44f?style=for-the-badge&logo=windows&logoColor=white"></a>
+<a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/download/v1.0.0/FairStrikeWidePatch.exe"><img alt="Download FairStrikeWidePatch.exe" src="https://img.shields.io/badge/Download-FairStrikeWidePatch.exe-2ea44f?style=for-the-badge&logo=windows&logoColor=white"></a>
 
 </div>
 
