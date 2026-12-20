@@ -29,7 +29,7 @@
 | Build | File | Description |
 | :--- | :--- | :--- |
 | **English UI** | [`FairStrikeWidePatch_EN.exe`](https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/download/v1.1.0/FairStrikeWidePatch_EN.exe) | English title, labels, buttons, log, and message boxes; single file, just run it |
-| **Chinese UI** | [`FairStrikeWidePatch.exe`](https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/download/v1.1.0/FairStrikeWidePatch.exe) | Chinese interface; single file, just run it |
+| **Chinese UI** | [`FairStrikeWidePatch_CHS.exe`](https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/download/v1.1.0/FairStrikeWidePatch_CHS.exe) | Chinese interface; single file, just run it |
 | **Release page** | [v1.1.0](https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/tag/v1.1.0) | Release notes and checksums |
 
 - English build: 695,808 bytes · SHA256 `242F2930EA3ED207AEE8463E6BFBD0B98EF5D9EC5ADD7B8C4D7818B2A2094779`
