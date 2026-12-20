@@ -4,9 +4,9 @@
 
 16:9 / 16:10 widescreen rendering for the Steam version
 
-<a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/tag/v1.0.0"><img alt="release v1.0.0" src="https://img.shields.io/badge/release-v1.0.0-2ea44f?style=flat-square"></a>
-<a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/tag/v1.0.0"><img alt="Windows 10/11 x64" src="https://img.shields.io/badge/Windows-10%2F11%20x64-0078D4?style=flat-square&logo=windows&logoColor=white"></a>
-<a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/tag/v1.0.0"><img alt="portable single EXE" src="https://img.shields.io/badge/portable-single%20EXE-f9a825?style=flat-square"></a>
+<a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/tag/v1.1.0"><img alt="release v1.1.0" src="https://img.shields.io/badge/release-v1.1.0-2ea44f?style=flat-square"></a>
+<a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/tag/v1.1.0"><img alt="Windows 10/11 x64" src="https://img.shields.io/badge/Windows-10%2F11%20x64-0078D4?style=flat-square&logo=windows&logoColor=white"></a>
+<a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/tag/v1.1.0"><img alt="portable single EXE" src="https://img.shields.io/badge/portable-single%20EXE-f9a825?style=flat-square"></a>
 <img alt="native Win32 UI" src="https://img.shields.io/badge/UI-native%20Win32-6f42c1?style=flat-square">
 <a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/blob/main/LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/Aphelion0728/Fair-Strike-Widescreen-Patch?style=flat-square&label=license"></a>
 <a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/Aphelion0728/Fair-Strike-Widescreen-Patch?style=flat-square&label=stars&logo=github"></a>
@@ -14,26 +14,29 @@
 
 [Download](#download) · [Interface](#interface) · [FAQ](#faq) · [中文](README.md)
 
-<a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/download/v1.0.0/FairStrikeWidePatch.exe"><img alt="Download Windows x64" src="https://img.shields.io/badge/Download-Windows%20x64-2ea44f?style=for-the-badge&logo=windows&logoColor=white"></a>
-<a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/download/v1.0.0/FairStrikeWidePatch.exe"><img alt="Download v1.0.0" src="https://img.shields.io/badge/Download-v1.0.0-181717?style=for-the-badge&logo=github&logoColor=white"></a>
+<a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/download/v1.1.0/FairStrikeWidePatch_EN.exe"><img alt="Download English Windows x64" src="https://img.shields.io/badge/Download-English%20Windows%20x64-2ea44f?style=for-the-badge&logo=windows&logoColor=white"></a>
+<a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/download/v1.1.0/FairStrikeWidePatch.exe"><img alt="Download 中文版 Windows x64" src="https://img.shields.io/badge/Download-中文版%20Windows%20x64-1f6feb?style=for-the-badge&logo=windows&logoColor=white"></a>
+<a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/tag/v1.1.0"><img alt="Download v1.1.0" src="https://img.shields.io/badge/Download-v1.1.0-181717?style=for-the-badge&logo=github&logoColor=white"></a>
 
 </div>
 
 ---
 
-**Fair Strike Widescreen Patch** is an unofficial single-file tool that enables 16:9 / 16:10 widescreen rendering for the Steam version of *Fair Strike*. Select the game root directory and click Install. The tool validates the original file, creates a backup before modifying anything, and can restore the original at any time.
+**Fair Strike Widescreen Patch** is an unofficial single-file tool that enables 16:9 / 16:10 widescreen rendering for the Steam version of *Fair Strike*. Select the game root directory and click Install. The tool validates the original file, creates a backup before modifying anything, and can restore the original at any time. Two builds are published side by side — a Chinese UI and an English UI — with identical behaviour, validation logic, and file changes.
 
 ## Download
 
-**Version 1.0** · Windows 10 / 11 x64 · No .NET, Python, or extra runtime required
+**Version 1.1** · Windows 10 / 11 x64 · No .NET, Python, or extra runtime required · Chinese / English UI
 
-| Source | File | Purpose |
+| Build | File | Description |
 | :--- | :--- | :--- |
-| **GitHub Releases** | [`FairStrikeWidePatch.exe`](https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/download/v1.0.0/FairStrikeWidePatch.exe) | Single file; download and run |
-| **Release page** | [v1.0.0](https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/tag/v1.0.0) | Release notes and checksum |
+| **English UI** | [`FairStrikeWidePatch_EN.exe`](https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/download/v1.1.0/FairStrikeWidePatch_EN.exe) | English title, labels, buttons, log, and message boxes; single file, just run it |
+| **Chinese UI** | [`FairStrikeWidePatch.exe`](https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/download/v1.1.0/FairStrikeWidePatch.exe) | Chinese interface; single file, just run it |
+| **Release page** | [v1.1.0](https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/tag/v1.1.0) | Release notes and checksums |
 
-- File size: 687,616 bytes
-- SHA256: `EC5074796F348AC865E537FCB2FE82E82DA3704A727A95D6D4BC9CEAC10467AB`
+- English build: 695,808 bytes · SHA256 `242F2930EA3ED207AEE8463E6BFBD0B98EF5D9EC5ADD7B8C4D7818B2A2094779`
+- Chinese build: 687,616 bytes · SHA256 `EC5074796F348AC865E537FCB2FE82E82DA3704A727A95D6D4BC9CEAC10467AB`
+- Both builds use the same patched bytes, the same validation rules, and the same backup file name; use either one. A backup created by one build can be restored by the other.
 - If Windows SmartScreen reports an unknown publisher, verify the SHA256, then choose "More info → Run anyway".
 
 ## Features
@@ -47,7 +50,16 @@
 
 ## Interface
 
-The tool uses a fixed-size window: the game cover is on the left, the game directory selector and run log are on the right, and "Uninstall Patch / Install Patch" buttons are at the bottom right. Every result, file state, and SHA256 is written to the log for troubleshooting.
+The tool uses a fixed-size 4:3 window that cannot be resized: the game cover is on the left, the game directory selector and run log are on the right, and "Restore Original / Install Patch" buttons are at the bottom right. Every result, file state, and SHA256 is written to the log for troubleshooting.
+
+`FairStrikeWidePatch_EN.exe` keeps the same layout, coordinates, cover art, and DPI behaviour; only the title, labels, buttons, log lines, and message boxes are English. Its validation and write logic maps line for line to the Chinese build, including the order in which failure conditions are evaluated.
+
+## 1.1 Highlights
+
+- Added a fully English build, `FairStrikeWidePatch_EN.exe`, released alongside the Chinese build with the same patched bytes and validation rules.
+- English log messages, error texts, and result dialogs; the Chinese build keeps its original wording and behaviour unchanged.
+- Both builds recognise and restore the backup created by the other (`Engine.dll.bak_16x9_16x10`).
+- The build script accepts `-Lang all|zh|en` to produce either or both exes.
 
 ## 1.0 Highlights
 
@@ -70,14 +82,14 @@ The tool uses a fixed-size window: the game cover is on the left, the game direc
 ### Install
 
 1. Fully exit the game and make sure no `FS.exe` process remains in Task Manager.
-2. Run `FairStrikeWidePatch.exe`.
+2. Run `FairStrikeWidePatch_EN.exe` (English UI) or `FairStrikeWidePatch.exe` (Chinese UI).
 3. Select the game root directory (containing `FS.exe` and `Engine.dll`).
 4. Click "Install Patch" and wait for the success message.
 
 ### Restore
 
 1. Fully exit the game.
-2. Open the tool, select the same directory, and click "Uninstall Patch".
+2. Open the tool, select the same directory, and click "Restore Original".
 3. The tool restores from `Engine.dll.bak_16x9_16x10` first. If the backup is missing but the file is a known patched version, it rebuilds the original from known bytes.
 
 ## Validation and Backup
@@ -119,10 +131,14 @@ Only a Steam original `Engine.dll` that passes validation. Unknown versions or t
 Requires 64-bit MinGW-w64 (`g++`, `windres`) and PowerShell.
 
 ```powershell
+# Chinese + English builds
 powershell -ExecutionPolicy Bypass -File build\build.ps1
+# One build only
+powershell -ExecutionPolicy Bypass -File build\build.ps1 -Lang zh
+powershell -ExecutionPolicy Bypass -File build\build.ps1 -Lang en
 ```
 
-Output: `dist\FairStrikeWidePatch.exe`.
+Output: `dist\FairStrikeWidePatch.exe` (Chinese UI) and `dist\FairStrikeWidePatch_EN.exe` (English UI).
 
 For copyright reasons, the repository does not include the game cover `src/assets/cover.jpg` or the icon extracted from the game, `src/assets/app.ico`. Place your own copies there before building, otherwise resource compilation will fail.
 
