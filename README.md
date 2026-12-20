@@ -14,8 +14,6 @@
 
 [下载](#下载) · [界面与操作](#界面与操作) · [常见问题](#常见问题) · [English](README.en.md)
 
-<a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/download/v1.1.0/FairStrikeWidePatch.exe"><img alt="Download 中文版 Windows x64" src="https://img.shields.io/badge/Download-中文版%20Windows%20x64-2ea44f?style=for-the-badge&logo=windows&logoColor=white"></a>
-<a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/download/v1.1.0/FairStrikeWidePatch_EN.exe"><img alt="Download English Windows x64" src="https://img.shields.io/badge/Download-English%20Windows%20x64-1f6feb?style=for-the-badge&logo=windows&logoColor=white"></a>
 <a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/tag/v1.1.0"><img alt="Download v1.1.0" src="https://img.shields.io/badge/Download-v1.1.0-181717?style=for-the-badge&logo=github&logoColor=white"></a>
 
 </div>
