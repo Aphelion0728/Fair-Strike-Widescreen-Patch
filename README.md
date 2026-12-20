@@ -28,7 +28,7 @@
 
 | 版本 | 文件 | 说明 |
 | :--- | :--- | :--- |
-| **中文版** | [`FairStrikeWidePatch.exe`](https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/download/v1.1.0/FairStrikeWidePatch.exe) | 中文界面，单文件，下载后直接运行 |
+| **中文版** | [`FairStrikeWidePatch_CHS.exe`](https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/download/v1.1.0/FairStrikeWidePatch_CHS.exe) | 中文界面，单文件，下载后直接运行 |
 | **英文版** | [`FairStrikeWidePatch_EN.exe`](https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/download/v1.1.0/FairStrikeWidePatch_EN.exe) | 全英文界面（标题、标签、按钮、日志与提示），单文件，下载后直接运行 |
 | **Release 页面** | [v1.1.0](https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/tag/v1.1.0) | 查看更新说明与校验信息 |
 
