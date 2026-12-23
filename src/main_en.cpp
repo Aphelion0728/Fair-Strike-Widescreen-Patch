@@ -49,6 +49,8 @@ static const wchar_t* kShaOld16x9 =
 
 static const wchar_t* kBackupSuffix = L".bak_16x9_16x10";
 
+static const bool kEnglish = true;
+
 // ---------------------------------------------------------------- utilities
 
 static std::wstring Fmt(const wchar_t* fmt, ...)
@@ -292,6 +294,8 @@ static bool EnsureWritable(const std::wstring& path, std::wstring& err)
 
 // ---------------------------------------------------------------- state
 
+#include "keyfix.h"
+
 enum class State { Missing, Error, Original, Patched, Old16x9, Unknown };
 
 struct Info {
@@ -432,16 +436,6 @@ static OpOutcome ApplyPatch(const std::wstring& rawDir)
         return Fail(L"Installation failed: cannot read the target file",
                     info.error + L"\r\n\r\nNo files were modified.");
     }
-    if (info.state == State::Patched) {
-        OpOutcome o;
-        o.kind = OpKind::AlreadyPatched;
-        o.title = L"The widescreen patch is already installed";
-        o.detail = L"Engine.dll is already the 16:9 / 16:10 widescreen patch version, so no "
-                   L"further changes are needed.\r\n"
-                   L"To return to the original file, click Restore Original.\r\n\r\n" +
-                   CommonInfo(info);
-        return o;
-    }
     if (info.state == State::Old16x9) {
         return Fail(L"Installation failed: legacy patch detected",
                     CommonInfo(info) +
@@ -451,7 +445,7 @@ static OpOutcome ApplyPatch(const std::wstring& rawDir)
                         L"original backup, then try again.\r\n\r\n"
                         L"No files were modified.");
     }
-    if (info.state != State::Original) {
+    if (info.state != State::Original && info.state != State::Patched) {
         return Fail(L"Installation failed: the target file is not the original",
                     CommonInfo(info) +
                         L"\r\nEngine.dll does not match the known original file. The operation "
@@ -461,88 +455,125 @@ static OpOutcome ApplyPatch(const std::wstring& rawDir)
                         L"No files were modified.");
     }
 
-    std::vector<BYTE> data;
-    std::wstring err;
-    if (!ReadFileAll(info.dllPath, data, err))
-        return Fail(L"Installation failed: cannot read Engine.dll",
-                    err + L"\r\n\r\nNo files were modified.");
-
-    if (data.size() != kEngineSize ||
-        memcmp(data.data() + (size_t)kCodeOffset, kOrigCode, sizeof(kOrigCode)) != 0 ||
-        memcmp(data.data() + (size_t)kConstOffset, kConst075, sizeof(kConst075)) != 0) {
-        return Fail(L"Installation failed: byte validation failed",
-                    L"The bytes at the key offsets in Engine.dll do not match the expected "
-                    L"original. The operation was stopped.\r\n"
-                    L"Run \"Verify integrity of game files\" in Steam, then try again.\r\n\r\n"
-                    L"No files were modified.");
+    KeyFixStatus kf;
+    std::wstring kfErr;
+    if (!KfPrecheckInstall(info.dir, kEnglish, kf, kfErr)) {
+        return Fail(L"Installation failed: the control fix cannot be applied",
+                    kfErr + L"\r\n\r\nNo files were modified.");
     }
 
-    if (!EnsureWritable(info.dllPath, err))
-        return Fail(L"Installation failed: the target file is not writable",
-                    err + L"\r\n\r\nNo files were modified.");
-
+    bool enginePatched = info.state == State::Patched;
+    std::vector<BYTE> engineOriginal;
     bool backupCreated = false;
-    if (info.backupExists) {
-        if (!info.backupValid) {
-            return Fail(L"Installation failed: the backup file is invalid",
-                        L"A backup file already exists, but its content is not the original "
-                        L"Engine.dll:\r\n" + info.backupPath +
-                            L"\r\n\r\nThe operation was stopped to avoid overwriting a valid "
-                            L"backup. No files were modified.");
+    std::wstring err;
+
+    if (!enginePatched) {
+        std::vector<BYTE> data;
+        if (!ReadFileAll(info.dllPath, data, err))
+            return Fail(L"Installation failed: cannot read Engine.dll",
+                        err + L"\r\n\r\nNo files were modified.");
+
+        if (data.size() != kEngineSize ||
+            memcmp(data.data() + (size_t)kCodeOffset, kOrigCode, sizeof(kOrigCode)) != 0 ||
+            memcmp(data.data() + (size_t)kConstOffset, kConst075, sizeof(kConst075)) != 0) {
+            return Fail(L"Installation failed: byte validation failed",
+                        L"The bytes at the key offsets in Engine.dll do not match the expected "
+                        L"original. The operation was stopped.\r\n"
+                        L"Run \"Verify integrity of game files\" in Steam, then try again.\r\n\r\n"
+                        L"No files were modified.");
         }
-    } else {
-        std::wstring berr;
-        if (!WriteFileAtomic(info.backupPath, data, berr)) {
-            return Fail(L"Installation failed: cannot create the backup",
-                        berr + L"\r\n\r\nNo files were modified.");
+        engineOriginal = data;
+
+        if (!EnsureWritable(info.dllPath, err))
+            return Fail(L"Installation failed: the target file is not writable",
+                        err + L"\r\n\r\nNo files were modified.");
+
+        if (info.backupExists) {
+            if (!info.backupValid) {
+                return Fail(L"Installation failed: the backup file is invalid",
+                            L"A backup file already exists, but its content is not the original "
+                            L"Engine.dll:\r\n" + info.backupPath +
+                                L"\r\n\r\nThe operation was stopped to avoid overwriting a valid "
+                                L"backup. No files were modified.");
+            }
+        } else {
+            std::wstring berr;
+            if (!WriteFileAtomic(info.backupPath, data, berr)) {
+                return Fail(L"Installation failed: cannot create the backup",
+                            berr + L"\r\n\r\nNo files were modified.");
+            }
+            std::vector<BYTE> check;
+            std::wstring bsha;
+            if (!ReadFileAll(info.backupPath, check, berr) ||
+                !Sha256Hex(check.data(), check.size(), bsha) || bsha != kShaOriginal) {
+                return Fail(L"Installation failed: backup verification failed",
+                            L"The backup file did not pass verification after it was written. The "
+                            L"operation was stopped and Engine.dll was not modified.\r\n"
+                            L"Backup path: " + info.backupPath);
+            }
+            backupCreated = true;
         }
-        std::vector<BYTE> check;
-        std::wstring bsha;
-        if (!ReadFileAll(info.backupPath, check, berr) ||
-            !Sha256Hex(check.data(), check.size(), bsha) || bsha != kShaOriginal) {
-            return Fail(L"Installation failed: backup verification failed",
-                        L"The backup file did not pass verification after it was written. The "
-                        L"operation was stopped and Engine.dll was not modified.\r\n"
-                        L"Backup path: " + info.backupPath);
+
+        std::vector<BYTE> patched = data;
+        memcpy(patched.data() + (size_t)kCodeOffset, kPatchCode, sizeof(kPatchCode));
+        memcpy(patched.data() + (size_t)kConstOffset, kConst075, sizeof(kConst075));
+        std::wstring newSha;
+        if (!Sha256Hex(patched.data(), patched.size(), newSha) || newSha != kShaPatched) {
+            return Fail(L"Installation failed: patch build verification failed",
+                        L"The generated patch content did not pass verification, so Engine.dll was "
+                        L"not modified.\r\n"
+                        L"Make sure you are using an official build of this tool.");
         }
-        backupCreated = true;
+
+        if (!WriteFileAtomic(info.dllPath, patched, err))
+            return Fail(L"Installation failed: writing Engine.dll failed", err);
+
+        std::vector<BYTE> verify;
+        std::wstring verifySha;
+        if (!ReadFileAll(info.dllPath, verify, err) ||
+            !Sha256Hex(verify.data(), verify.size(), verifySha) || verifySha != kShaPatched) {
+            return Fail(L"Installation failed: post-write verification failed",
+                        L"Engine.dll was written, but the verification failed. Click Restore "
+                        L"Original immediately.\r\n"
+                        L"Backup file: " + info.backupPath);
+        }
     }
 
-    std::vector<BYTE> patched = data;
-    memcpy(patched.data() + (size_t)kCodeOffset, kPatchCode, sizeof(kPatchCode));
-    memcpy(patched.data() + (size_t)kConstOffset, kConst075, sizeof(kConst075));
-    std::wstring newSha;
-    if (!Sha256Hex(patched.data(), patched.size(), newSha) || newSha != kShaPatched) {
-        return Fail(L"Installation failed: patch build verification failed",
-                    L"The generated patch content did not pass verification, so Engine.dll was "
-                    L"not modified.\r\n"
-                    L"Make sure you are using an official build of this tool.");
-    }
-
-    if (!WriteFileAtomic(info.dllPath, patched, err))
-        return Fail(L"Installation failed: writing Engine.dll failed", err);
-
-    std::vector<BYTE> verify;
-    std::wstring verifySha;
-    if (!ReadFileAll(info.dllPath, verify, err) ||
-        !Sha256Hex(verify.data(), verify.size(), verifySha) || verifySha != kShaPatched) {
-        return Fail(L"Installation failed: post-write verification failed",
-                    L"Engine.dll was written, but the verification failed. Click Restore "
-                    L"Original immediately.\r\n"
-                    L"Backup file: " + info.backupPath);
+    std::wstring kfSummary;
+    if (!KfInstall(info.dir, kEnglish, kf, kfSummary, kfErr)) {
+        std::wstring rollback;
+        if (!enginePatched) {
+            std::wstring rerr;
+            std::vector<BYTE> rb;
+            std::wstring rsha;
+            bool ok = WriteFileAtomic(info.dllPath, engineOriginal, rerr) &&
+                      ReadFileAll(info.dllPath, rb, rerr) &&
+                      Sha256Hex(rb.data(), rb.size(), rsha) && rsha == kShaOriginal;
+            rollback = ok ? L"\r\n\r\nEngine.dll was rolled back to the original."
+                          : L"\r\n\r\nWarning: the Engine.dll rollback failed. Click Restore "
+                            L"Original.";
+        }
+        return Fail(L"Installation failed: writing the control fix failed", kfErr + rollback);
     }
 
     OpOutcome o;
-    o.kind = OpKind::Patched;
-    o.title = L"The widescreen patch was applied successfully";
-    o.detail = L"Engine.dll has been updated to support 16:9 / 16:10.\r\n"
-               L"16:9 and 16:10 resolutions will now appear in the game; 21:9 and 4:3 remain "
-               L"filtered out.\r\n\r\n" +
-               CommonInfo(info) + L"SHA256 before patching: " + kShaOriginal + L"\r\n" +
-               L"SHA256 after patching: " + kShaPatched + L"\r\n" +
-               L"Backup file: " + info.backupPath +
-               (backupCreated ? L" (created just now)" : L" (already existed)") + L"\r\n\r\n" +
-               L"To revert, click Restore Original.";
+    o.kind = (enginePatched && kf.allPatched()) ? OpKind::AlreadyPatched : OpKind::Patched;
+    o.title = (enginePatched && kf.allPatched())
+                  ? L"The widescreen patch and the control fix are already installed"
+                  : L"The widescreen patch and the control fix were applied successfully";
+    o.detail =
+        L"Game folder: " + info.dir + L"\r\n\r\n" +
+        (enginePatched ? L"Engine.dll: already the 16:9 / 16:10 widescreen patch, unchanged.\r\n"
+                       : L"Engine.dll: updated to support 16:9 / 16:10.\r\n") +
+        kfSummary + L"\r\n" + L"Engine backup: " + info.backupPath +
+        (info.backupExists ? (backupCreated ? L"" : L" (already existed)")
+                           : (backupCreated ? L" (created just now)" : L" (none)")) +
+        L"\r\n\r\n" +
+        (enginePatched ? L""
+                       : L"Engine SHA256 (after patching): " + std::wstring(kShaPatched) + L"\r\n") +
+        L"To keep bindings: change them in Settings > Controls, click Apply, then restart the "
+        L"game.\r\n\r\n" +
+        L"To revert, click Uninstall.";
     return o;
 }
 
@@ -560,83 +591,108 @@ static OpOutcome RestoreOriginal(const std::wstring& rawDir)
         return Fail(L"Restore failed: cannot read the target folder",
                     info.error + L"\r\n\r\nNo files were modified.");
     }
-    if (info.state == State::Original) {
-        OpOutcome o;
-        o.kind = OpKind::AlreadyOriginal;
-        o.title = L"The file is already the original";
-        o.detail = L"Engine.dll is already the original file, so no restore is needed.\r\n\r\n" +
-                   CommonInfo(info);
-        return o;
+
+    KeyFixStatus kf;
+    std::wstring kfErr;
+    if (!KfPrecheckRestore(info.dir, kEnglish, kf, kfErr)) {
+        return Fail(L"Restore failed: the control fix cannot be restored",
+                    kfErr + L"\r\n\r\nNo files were modified.");
     }
-    bool haveBackup = info.backupExists && info.backupValid;
+
+    bool engineRestored = false;
     bool reconstructed = false;
-    std::vector<BYTE> originalData;
     std::wstring err;
+    if (info.state != State::Original) {
+        bool haveBackup = info.backupExists && info.backupValid;
+        std::vector<BYTE> originalData;
+        if (haveBackup) {
+            if (!ReadFileAll(info.backupPath, originalData, err))
+                return Fail(L"Restore failed: cannot read the backup",
+                            err + L"\r\n\r\nNo files were modified.");
+        } else if (info.state == State::Patched || info.state == State::Old16x9) {
+            if (!ReadFileAll(info.dllPath, originalData, err))
+                return Fail(L"Restore failed: cannot read Engine.dll",
+                            err + L"\r\n\r\nNo files were modified.");
+            if (originalData.size() != kEngineSize) {
+                return Fail(L"Restore failed: unexpected file size",
+                            L"The size of Engine.dll does not match any known version, so the "
+                            L"original cannot be rebuilt.\r\n\r\n"
+                            L"No files were modified. Use \"Verify integrity of game files\" in "
+                            L"Steam.");
+            }
+            memcpy(originalData.data() + (size_t)kCodeOffset, kOrigCode, sizeof(kOrigCode));
+            memcpy(originalData.data() + (size_t)kConstOffset, kConst075, sizeof(kConst075));
+            std::wstring rebuiltSha;
+            if (!Sha256Hex(originalData.data(), originalData.size(), rebuiltSha) ||
+                rebuiltSha != kShaOriginal) {
+                return Fail(L"Restore failed: cannot rebuild the original",
+                            L"The current file matches a known patched version, but the rebuilt "
+                            L"result failed verification.\r\n\r\n"
+                            L"No files were modified. Use \"Verify integrity of game files\" in "
+                            L"Steam.");
+            }
+            reconstructed = true;
+        } else {
+            return Fail(L"Restore failed: no backup found",
+                        L"No valid backup of the original file was found:\r\n" +
+                            info.backupPath +
+                            L"\r\n\r\nThe current Engine.dll is not a known patched version "
+                            L"either, so it cannot be restored automatically.\r\n"
+                            L"Use \"Verify integrity of game files\" in Steam, or restore manually "
+                            L"from the original backup.");
+        }
 
-    if (haveBackup) {
-        if (!ReadFileAll(info.backupPath, originalData, err))
-            return Fail(L"Restore failed: cannot read the backup",
+        if (!EnsureWritable(info.dllPath, err))
+            return Fail(L"Restore failed: the target file is not writable",
                         err + L"\r\n\r\nNo files were modified.");
-    } else if (info.state == State::Patched || info.state == State::Old16x9) {
-        if (!ReadFileAll(info.dllPath, originalData, err))
-            return Fail(L"Restore failed: cannot read Engine.dll",
-                        err + L"\r\n\r\nNo files were modified.");
-        if (originalData.size() != kEngineSize) {
-            return Fail(L"Restore failed: unexpected file size",
-                        L"The size of Engine.dll does not match any known version, so the "
-                        L"original cannot be rebuilt.\r\n\r\n"
-                        L"No files were modified. Use \"Verify integrity of game files\" in "
-                        L"Steam.");
+
+        if (!WriteFileAtomic(info.dllPath, originalData, err))
+            return Fail(L"Restore failed: writing Engine.dll failed", err);
+
+        std::vector<BYTE> verify;
+        std::wstring verifySha;
+        if (!ReadFileAll(info.dllPath, verify, err) ||
+            !Sha256Hex(verify.data(), verify.size(), verifySha) || verifySha != kShaOriginal) {
+            return Fail(L"Restore failed: post-write verification failed",
+                        L"Engine.dll was written, but the verification failed.\r\n"
+                        L"Backup file: " + info.backupPath);
         }
-        memcpy(originalData.data() + (size_t)kCodeOffset, kOrigCode, sizeof(kOrigCode));
-        memcpy(originalData.data() + (size_t)kConstOffset, kConst075, sizeof(kConst075));
-        std::wstring rebuiltSha;
-        if (!Sha256Hex(originalData.data(), originalData.size(), rebuiltSha) ||
-            rebuiltSha != kShaOriginal) {
-            return Fail(L"Restore failed: cannot rebuild the original",
-                        L"The current file matches a known patched version, but the rebuilt "
-                        L"result failed verification.\r\n\r\n"
-                        L"No files were modified. Use \"Verify integrity of game files\" in "
-                        L"Steam.");
-        }
-        reconstructed = true;
-    } else {
-        return Fail(L"Restore failed: no backup found",
-                    L"No valid backup of the original file was found:\r\n" + info.backupPath +
-                        L"\r\n\r\nThe current Engine.dll is not a known patched version either, "
-                        L"so it cannot be restored automatically.\r\n"
-                        L"Use \"Verify integrity of game files\" in Steam, or restore manually "
-                        L"from the original backup.");
+        engineRestored = true;
     }
 
-    if (!EnsureWritable(info.dllPath, err))
-        return Fail(L"Restore failed: the target file is not writable",
-                    err + L"\r\n\r\nNo files were modified.");
-
-    if (!WriteFileAtomic(info.dllPath, originalData, err))
-        return Fail(L"Restore failed: writing Engine.dll failed", err);
-
-    std::vector<BYTE> verify;
-    std::wstring verifySha;
-    if (!ReadFileAll(info.dllPath, verify, err) ||
-        !Sha256Hex(verify.data(), verify.size(), verifySha) || verifySha != kShaOriginal) {
-        return Fail(L"Restore failed: post-write verification failed",
-                    L"Engine.dll was written, but the verification failed.\r\n"
-                    L"Backup file: " + info.backupPath);
+    std::wstring kfSummary;
+    if (!KfRestore(info.dir, kEnglish, kfSummary, kfErr)) {
+        std::wstring note =
+            engineRestored ? L"\r\n\r\nEngine.dll was restored to the original." : L"";
+        return Fail(L"Restore failed: the control fix cannot be restored", kfErr + note);
     }
 
+    std::wstring regErr;
+    int removed = KfRemoveSavedBindings(kEnglish, regErr);
+    std::wstring regLine;
+    if (removed < 0)
+        regLine = L"Failed to remove the saved bindings: " + regErr;
+    else if (removed == 0)
+        regLine = L"No saved bindings were found in the registry.";
+    else
+        regLine = Fmt(L"Removed the saved bindings (FSB_*) from the registry: %d values.", removed);
+
+    bool changed = engineRestored || kf.anyPatched();
     OpOutcome o;
-    o.kind = OpKind::Restored;
-    o.title = L"Restored to the original version";
-    o.detail = reconstructed
-                   ? L"No valid backup was found, so the original file was rebuilt from the "
-                     L"known patched version and written back.\r\n\r\n" +
-                         CommonInfo(info) + L"Current SHA256: " + kShaOriginal + L"\r\n" +
-                         L"To install the patch again, click OK and install it again."
-                   : L"Engine.dll has been restored to the original version and the widescreen "
-                     L"patch has been removed.\r\n\r\n" +
-                         CommonInfo(info) + L"Current SHA256: " + kShaOriginal + L"\r\n" +
-                         L"The backup file is kept in place, so the patch can be installed again.";
+    o.kind = changed ? OpKind::Restored : OpKind::AlreadyOriginal;
+    o.title = changed ? L"Restored to the original version" : L"The files are already original";
+    o.detail =
+        L"Game folder: " + info.dir + L"\r\n\r\n" +
+        (engineRestored
+             ? (reconstructed ? L"Engine.dll: no valid backup was found, so the original was "
+                                L"rebuilt from the known patched version and written back.\r\n"
+                              : L"Engine.dll: restored to the original version; the widescreen "
+                                L"patch has been removed.\r\n")
+             : L"Engine.dll: already original, unchanged.\r\n") +
+        kfSummary + regLine + L"\r\n\r\n" +
+        (engineRestored ? L"Engine SHA256 (current): " + std::wstring(kShaOriginal) + L"\r\n"
+                        : L"") +
+        L"The backup files are kept in place, so the patch can be installed again.";
     return o;
 }
 
@@ -820,6 +876,52 @@ static void CliEmit(const std::wstring& s)
     CliLogLine(s);
 }
 
+static const wchar_t* OverallStateName(const Info& i, const KeyFixStatus& kf)
+{
+    bool engineBad = i.state == State::Missing || i.state == State::Error;
+    bool scriptBad = kf.gs.state == ScriptState::Missing || kf.sm.state == ScriptState::Missing ||
+                     kf.gs.state == ScriptState::Error || kf.sm.state == ScriptState::Error;
+    if (engineBad || scriptBad)
+        return (i.state == State::Error || kf.gs.state == ScriptState::Error ||
+                kf.sm.state == ScriptState::Error)
+                   ? L"error"
+                   : L"missing";
+    if (i.state == State::Old16x9)
+        return L"old-16x9-only";
+    if (i.state == State::Unknown || kf.gs.state == ScriptState::Unknown ||
+        kf.sm.state == ScriptState::Unknown)
+        return L"unknown";
+    bool enginePatched = i.state == State::Patched;
+    if (enginePatched && kf.allPatched())
+        return L"patched";
+    if (enginePatched && !kf.anyPatched())
+        return L"wide-screen-only";
+    if (!enginePatched && kf.allPatched())
+        return L"keyfix-only";
+    if (enginePatched || kf.anyPatched())
+        return L"partial";
+    return L"original";
+}
+
+static void CliEmitOutcome(const OpOutcome& o)
+{
+    CliEmit(Fmt(L"RESULT=%ls", o.ok() ? L"OK" : L"FAIL"));
+    CliEmit(Fmt(L"MESSAGE=%ls", o.title.c_str()));
+    size_t start = 0;
+    const std::wstring& line = o.detail;
+    while (start < line.size()) {
+        size_t nl = line.find(L'\n', start);
+        std::wstring part =
+            line.substr(start, nl == std::wstring::npos ? std::wstring::npos : nl - start);
+        if (!part.empty() && part.back() == L'\r')
+            part.pop_back();
+        CliEmit(L"DETAIL=" + part);
+        if (nl == std::wstring::npos)
+            break;
+        start = nl + 1;
+    }
+}
+
 static int CliMain(int argc, wchar_t** argv)
 {
     CliInit();
@@ -851,11 +953,22 @@ static int CliMain(int argc, wchar_t** argv)
 
     if (action == L"--check") {
         Info i = Inspect(dir);
+        KeyFixStatus kf = KfInspectStatus(dir);
         CliEmit(Fmt(L"STATE=%ls", StateName(i.state)));
+        CliEmit(Fmt(L"ENGINE_STATE=%ls", StateName(i.state)));
         CliEmit(Fmt(L"SIZE=%lu", (unsigned long)i.size));
         CliEmit(Fmt(L"SHA256=%ls", i.sha.c_str()));
         CliEmit(Fmt(L"BACKUP=%ls",
                     !i.backupExists ? L"absent" : (i.backupValid ? L"valid" : L"invalid")));
+        CliEmit(Fmt(L"GAMESETTINGS_STATE=%ls", ScriptStateName(kf.gs.state)));
+        CliEmit(Fmt(L"GAMESETTINGS_BACKUP=%ls", !kf.gs.backupExists
+                                                    ? L"absent"
+                                                    : (kf.gs.backupValid ? L"valid" : L"invalid")));
+        CliEmit(Fmt(L"SETTINGSMENU_STATE=%ls", ScriptStateName(kf.sm.state)));
+        CliEmit(Fmt(L"SETTINGSMENU_BACKUP=%ls", !kf.sm.backupExists
+                                                    ? L"absent"
+                                                    : (kf.sm.backupValid ? L"valid" : L"invalid")));
+        CliEmit(Fmt(L"OVERALL=%ls", OverallStateName(i, kf)));
         if (i.state == State::Missing || i.state == State::Error) {
             CliEmit(Fmt(L"MESSAGE=%ls", i.error.c_str()));
             CliEmit(L"RESULT=FAIL");
@@ -867,46 +980,26 @@ static int CliMain(int argc, wchar_t** argv)
 
     if (action == L"--patch") {
         OpOutcome o = ApplyPatch(dir);
-        CliEmit(Fmt(L"RESULT=%ls", o.ok() ? L"OK" : L"FAIL"));
-        CliEmit(Fmt(L"MESSAGE=%ls", o.title.c_str()));
-        for (const auto& line : {o.detail}) {
-            size_t start = 0;
-            while (start < line.size()) {
-                size_t nl = line.find(L'\n', start);
-                std::wstring part = line.substr(start, nl == std::wstring::npos ? std::wstring::npos : nl - start);
-                if (!part.empty() && part.back() == L'\r')
-                    part.pop_back();
-                CliEmit(L"DETAIL=" + part);
-                if (nl == std::wstring::npos)
-                    break;
-                start = nl + 1;
-            }
-        }
+        CliEmitOutcome(o);
         Info i = Inspect(dir);
+        KeyFixStatus kf = KfInspectStatus(dir);
         CliEmit(Fmt(L"STATE=%ls", StateName(i.state)));
+        CliEmit(Fmt(L"GAMESETTINGS_STATE=%ls", ScriptStateName(kf.gs.state)));
+        CliEmit(Fmt(L"SETTINGSMENU_STATE=%ls", ScriptStateName(kf.sm.state)));
+        CliEmit(Fmt(L"OVERALL=%ls", OverallStateName(i, kf)));
         CliEmit(Fmt(L"SHA256=%ls", i.sha.c_str()));
         return o.ok() ? 0 : 1;
     }
 
     if (action == L"--restore") {
         OpOutcome o = RestoreOriginal(dir);
-        CliEmit(Fmt(L"RESULT=%ls", o.ok() ? L"OK" : L"FAIL"));
-        CliEmit(Fmt(L"MESSAGE=%ls", o.title.c_str()));
-        for (const auto& line : {o.detail}) {
-            size_t start = 0;
-            while (start < line.size()) {
-                size_t nl = line.find(L'\n', start);
-                std::wstring part = line.substr(start, nl == std::wstring::npos ? std::wstring::npos : nl - start);
-                if (!part.empty() && part.back() == L'\r')
-                    part.pop_back();
-                CliEmit(L"DETAIL=" + part);
-                if (nl == std::wstring::npos)
-                    break;
-                start = nl + 1;
-            }
-        }
+        CliEmitOutcome(o);
         Info i = Inspect(dir);
+        KeyFixStatus kf = KfInspectStatus(dir);
         CliEmit(Fmt(L"STATE=%ls", StateName(i.state)));
+        CliEmit(Fmt(L"GAMESETTINGS_STATE=%ls", ScriptStateName(kf.gs.state)));
+        CliEmit(Fmt(L"SETTINGSMENU_STATE=%ls", ScriptStateName(kf.sm.state)));
+        CliEmit(Fmt(L"OVERALL=%ls", OverallStateName(i, kf)));
         CliEmit(Fmt(L"SHA256=%ls", i.sha.c_str()));
         return o.ok() ? 0 : 1;
     }
@@ -933,8 +1026,8 @@ static const int kBaseH = 480;
 static const DWORD kStyle = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX |
                             WS_CLIPCHILDREN;
 static const DWORD kExStyle = WS_EX_APPWINDOW;
-static const wchar_t* kAppTitle = L"Fair Strike Widescreen Patch";
-static const wchar_t* kTitleText = L"Fair Strike Widescreen Patch";
+static const wchar_t* kAppTitle = L"Fair Strike Widescreen Patch + Control Fix";
+static const wchar_t* kTitleText = L"Fair Strike Widescreen Patch + Control Fix";
 
 static HWND g_hwnd = nullptr;
 static HWND g_hTitle = nullptr;
@@ -1099,21 +1192,31 @@ static int FitButtonWidth(HWND btn, int minW, int maxW)
 
 static std::wstring StateText(const Info& i)
 {
+    std::wstring s;
     switch (i.state) {
     case State::Original:
-        return L"Original Engine.dll; the widescreen patch can be installed.";
+        s = L"Engine.dll: original; the patch can be installed.";
+        break;
     case State::Patched:
-        return L"The 16:9 / 16:10 widescreen patch is installed.";
+        s = L"Engine.dll: the 16:9 / 16:10 widescreen patch is installed.";
+        break;
     case State::Old16x9:
-        return L"Legacy 16:9-only patch detected; restore the original before installing.";
+        s = L"Engine.dll: legacy 16:9-only patch detected; restore the original before "
+            L"installing.";
+        break;
     case State::Unknown:
-        return L"Engine.dll does not match any known version; the operation was stopped.";
+        s = L"Engine.dll: does not match any known version; the operation was stopped.";
+        break;
     case State::Missing:
-        return L"Engine.dll was not found in this folder.";
+        s = L"Engine.dll was not found in this folder.";
+        break;
     case State::Error:
-        return i.error.empty() ? L"Unable to read Engine.dll." : i.error;
+        s = i.error.empty() ? L"Unable to read Engine.dll." : i.error;
+        break;
     }
-    return L"";
+    if (i.state != State::Missing && i.state != State::Error && !i.dir.empty())
+        s += L"\r\n" + KfStatusText(KfInspectStatus(i.dir), kEnglish);
+    return s;
 }
 
 static void AppendLogText(const std::wstring& s)
@@ -1177,14 +1280,13 @@ static std::wstring ShortenHashes(const std::wstring& s)
     return out;
 }
 
-static void LogOutcome(const OpOutcome& o)
+static void LogIndented(const std::wstring& text)
 {
-    LogStamp(o.title);
     size_t start = 0;
-    const std::wstring& d = o.detail;
-    while (start <= d.size()) {
-        size_t nl = d.find(L'\n', start);
-        std::wstring line = d.substr(start, nl == std::wstring::npos ? std::wstring::npos : nl - start);
+    while (start <= text.size()) {
+        size_t nl = text.find(L'\n', start);
+        std::wstring line =
+            text.substr(start, nl == std::wstring::npos ? std::wstring::npos : nl - start);
         if (!line.empty() && line.back() == L'\r')
             line.pop_back();
         if (!line.empty())
@@ -1193,6 +1295,12 @@ static void LogOutcome(const OpOutcome& o)
             break;
         start = nl + 1;
     }
+}
+
+static void LogOutcome(const OpOutcome& o)
+{
+    LogStamp(o.title);
+    LogIndented(o.detail);
     AppendLogText(L"");
 }
 
@@ -1214,19 +1322,22 @@ static void RefreshState(bool logInfo)
     Info i = Inspect(g_dir);
     if (logInfo) {
         LogStamp(L"Game folder: " + g_dir);
-        LogStamp(L"Current status: " + StateText(i));
+        LogStamp(L"Current status:");
+        LogIndented(StateText(i));
         if (!i.sha.empty())
-            AppendLogText(L"    SHA256: " + ShortHash(i.sha));
+            AppendLogText(L"    Engine SHA256: " + ShortHash(i.sha));
         if (i.backupExists)
-            AppendLogText(L"    Backup file: " + i.backupPath +
+            AppendLogText(L"    Engine backup: " + i.backupPath +
                           (i.backupValid ? L" (verified)" : L" (verification failed)"));
+        LogIndented(KfStatusDetail(KfInspectStatus(g_dir), kEnglish));
     }
 }
 
 static void StartupLog()
 {
-    LogStamp(L"Fair Strike widescreen patch tool started.");
-    LogStamp(L"16:9 and 16:10 are supported; 21:9 and 4:3 remain filtered out.");
+    LogStamp(L"Fair Strike widescreen patch + control fix tool started.");
+    LogStamp(L"Widescreen: 16:9 and 16:10 are supported; 21:9 and 4:3 remain filtered out.");
+    LogStamp(L"Controls: bindings survive a restart after clicking Apply in game.");
     if (g_dir.empty())
         LogStamp(L"No game folder was detected automatically. Click \"Browse...\" to select one.");
     else
@@ -1298,7 +1409,7 @@ static void OnInstall()
         return;
     }
     SetBusy(true);
-    LogStamp(L"Installing the widescreen patch...");
+    LogStamp(L"Installing the widescreen patch and the control fix...");
     OpOutcome o = ApplyPatch(g_dir);
     LogOutcome(o);
     RefreshState(false);
@@ -1326,7 +1437,7 @@ static void OnUninstall()
         return;
     }
     SetBusy(true);
-    LogStamp(L"Uninstalling the widescreen patch...");
+    LogStamp(L"Uninstalling the widescreen patch and the control fix...");
     OpOutcome o = RestoreOriginal(g_dir);
     LogOutcome(o);
     RefreshState(false);

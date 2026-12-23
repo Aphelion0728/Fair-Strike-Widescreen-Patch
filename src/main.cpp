@@ -49,6 +49,8 @@ static const wchar_t* kShaOld16x9 =
 
 static const wchar_t* kBackupSuffix = L".bak_16x9_16x10";
 
+static const bool kEnglish = false;
+
 // ---------------------------------------------------------------- utilities
 
 static std::wstring Fmt(const wchar_t* fmt, ...)
@@ -290,6 +292,8 @@ static bool EnsureWritable(const std::wstring& path, std::wstring& err)
 
 // ---------------------------------------------------------------- state
 
+#include "keyfix.h"
+
 enum class State { Missing, Error, Original, Patched, Old16x9, Unknown };
 
 struct Info {
@@ -429,15 +433,6 @@ static OpOutcome ApplyPatch(const std::wstring& rawDir)
         return Fail(L"安装失败：无法读取目标文件",
                     info.error + L"\r\n\r\n未修改任何文件。");
     }
-    if (info.state == State::Patched) {
-        OpOutcome o;
-        o.kind = OpKind::AlreadyPatched;
-        o.title = L"宽屏补丁已安装";
-        o.detail = L"当前 Engine.dll 已经是 16:9 / 16:10 宽屏补丁版本，无需重复修改。\r\n"
-                   L"若要回到原版，可点击“还原原版”。\r\n\r\n" +
-                   CommonInfo(info);
-        return o;
-    }
     if (info.state == State::Old16x9) {
         return Fail(L"安装失败：检测到旧版补丁",
                     CommonInfo(info) +
@@ -445,7 +440,7 @@ static OpOutcome ApplyPatch(const std::wstring& rawDir)
                         L"请先在 Steam 中“验证游戏文件完整性”，或用原版备份还原后再试。\r\n\r\n"
                         L"未修改任何文件。");
     }
-    if (info.state != State::Original) {
+    if (info.state != State::Original && info.state != State::Patched) {
         return Fail(L"安装失败：目标文件不是原版",
                     CommonInfo(info) +
                         L"\r\nEngine.dll 与已知原版不一致，为避免损坏游戏，已停止操作。\r\n"
@@ -453,79 +448,114 @@ static OpOutcome ApplyPatch(const std::wstring& rawDir)
                         L"未修改任何文件。");
     }
 
-    std::vector<BYTE> data;
-    std::wstring err;
-    if (!ReadFileAll(info.dllPath, data, err))
-        return Fail(L"安装失败：无法读取 Engine.dll", err + L"\r\n\r\n未修改任何文件。");
-
-    if (data.size() != kEngineSize ||
-        memcmp(data.data() + (size_t)kCodeOffset, kOrigCode, sizeof(kOrigCode)) != 0 ||
-        memcmp(data.data() + (size_t)kConstOffset, kConst075, sizeof(kConst075)) != 0) {
-        return Fail(L"安装失败：字节校验未通过",
-                    L"Engine.dll 关键位置的字节与预期原版不一致，已停止操作。\r\n"
-                    L"请在 Steam 中“验证游戏文件完整性”后重试。\r\n\r\n"
-                    L"未修改任何文件。");
+    KeyFixStatus kf;
+    std::wstring kfErr;
+    if (!KfPrecheckInstall(info.dir, kEnglish, kf, kfErr)) {
+        return Fail(L"安装失败：键位修复无法应用",
+                    kfErr + L"\r\n\r\n未修改任何文件。");
     }
 
-    if (!EnsureWritable(info.dllPath, err))
-        return Fail(L"安装失败：目标文件不可写", err + L"\r\n\r\n未修改任何文件。");
-
+    bool enginePatched = info.state == State::Patched;
+    std::vector<BYTE> engineOriginal;
     bool backupCreated = false;
-    if (info.backupExists) {
-        if (!info.backupValid) {
-            return Fail(L"安装失败：备份文件异常",
-                        L"备份文件已存在，但内容不是原版 Engine.dll：\r\n" + info.backupPath +
-                            L"\r\n\r\n为避免覆盖有效备份，已停止操作，未修改任何文件。");
+    std::wstring err;
+
+    if (!enginePatched) {
+        std::vector<BYTE> data;
+        if (!ReadFileAll(info.dllPath, data, err))
+            return Fail(L"安装失败：无法读取 Engine.dll", err + L"\r\n\r\n未修改任何文件。");
+
+        if (data.size() != kEngineSize ||
+            memcmp(data.data() + (size_t)kCodeOffset, kOrigCode, sizeof(kOrigCode)) != 0 ||
+            memcmp(data.data() + (size_t)kConstOffset, kConst075, sizeof(kConst075)) != 0) {
+            return Fail(L"安装失败：字节校验未通过",
+                        L"Engine.dll 关键位置的字节与预期原版不一致，已停止操作。\r\n"
+                        L"请在 Steam 中“验证游戏文件完整性”后重试。\r\n\r\n"
+                        L"未修改任何文件。");
         }
-    } else {
-        std::wstring berr;
-        if (!WriteFileAtomic(info.backupPath, data, berr)) {
-            return Fail(L"安装失败：无法创建备份",
-                        berr + L"\r\n\r\n未修改任何文件。");
+        engineOriginal = data;
+
+        if (!EnsureWritable(info.dllPath, err))
+            return Fail(L"安装失败：目标文件不可写", err + L"\r\n\r\n未修改任何文件。");
+
+        if (info.backupExists) {
+            if (!info.backupValid) {
+                return Fail(L"安装失败：备份文件异常",
+                            L"备份文件已存在，但内容不是原版 Engine.dll：\r\n" +
+                                info.backupPath +
+                                L"\r\n\r\n为避免覆盖有效备份，已停止操作，未修改任何文件。");
+            }
+        } else {
+            std::wstring berr;
+            if (!WriteFileAtomic(info.backupPath, data, berr)) {
+                return Fail(L"安装失败：无法创建备份",
+                            berr + L"\r\n\r\n未修改任何文件。");
+            }
+            std::vector<BYTE> check;
+            std::wstring bsha;
+            if (!ReadFileAll(info.backupPath, check, berr) ||
+                !Sha256Hex(check.data(), check.size(), bsha) || bsha != kShaOriginal) {
+                return Fail(L"安装失败：备份校验失败",
+                            L"备份文件写入后校验未通过，已停止操作，未修改 Engine.dll。\r\n"
+                            L"备份路径：" + info.backupPath);
+            }
+            backupCreated = true;
         }
-        std::vector<BYTE> check;
-        std::wstring bsha;
-        if (!ReadFileAll(info.backupPath, check, berr) ||
-            !Sha256Hex(check.data(), check.size(), bsha) || bsha != kShaOriginal) {
-            return Fail(L"安装失败：备份校验失败",
-                        L"备份文件写入后校验未通过，已停止操作，未修改 Engine.dll。\r\n"
-                        L"备份路径：" + info.backupPath);
+
+        std::vector<BYTE> patched = data;
+        memcpy(patched.data() + (size_t)kCodeOffset, kPatchCode, sizeof(kPatchCode));
+        memcpy(patched.data() + (size_t)kConstOffset, kConst075, sizeof(kConst075));
+        std::wstring newSha;
+        if (!Sha256Hex(patched.data(), patched.size(), newSha) || newSha != kShaPatched) {
+            return Fail(L"安装失败：补丁构建校验失败",
+                        L"生成的补丁内容校验未通过，未修改 Engine.dll。\r\n"
+                        L"请确认使用的是本工具发布版本。");
         }
-        backupCreated = true;
+
+        if (!WriteFileAtomic(info.dllPath, patched, err))
+            return Fail(L"安装失败：写入 Engine.dll 失败", err);
+
+        std::vector<BYTE> verify;
+        std::wstring verifySha;
+        if (!ReadFileAll(info.dllPath, verify, err) ||
+            !Sha256Hex(verify.data(), verify.size(), verifySha) || verifySha != kShaPatched) {
+            return Fail(L"安装失败：写入后校验失败",
+                        L"Engine.dll 写入完成但校验未通过，请立即点击“还原原版”。\r\n"
+                        L"备份文件：" + info.backupPath);
+        }
     }
 
-    std::vector<BYTE> patched = data;
-    memcpy(patched.data() + (size_t)kCodeOffset, kPatchCode, sizeof(kPatchCode));
-    memcpy(patched.data() + (size_t)kConstOffset, kConst075, sizeof(kConst075));
-    std::wstring newSha;
-    if (!Sha256Hex(patched.data(), patched.size(), newSha) || newSha != kShaPatched) {
-        return Fail(L"安装失败：补丁构建校验失败",
-                    L"生成的补丁内容校验未通过，未修改 Engine.dll。\r\n"
-                    L"请确认使用的是本工具发布版本。");
-    }
-
-    if (!WriteFileAtomic(info.dllPath, patched, err))
-        return Fail(L"安装失败：写入 Engine.dll 失败", err);
-
-    std::vector<BYTE> verify;
-    std::wstring verifySha;
-    if (!ReadFileAll(info.dllPath, verify, err) ||
-        !Sha256Hex(verify.data(), verify.size(), verifySha) || verifySha != kShaPatched) {
-        return Fail(L"安装失败：写入后校验失败",
-                    L"Engine.dll 写入完成但校验未通过，请立即点击“还原原版”。\r\n"
-                    L"备份文件：" + info.backupPath);
+    std::wstring kfSummary;
+    if (!KfInstall(info.dir, kEnglish, kf, kfSummary, kfErr)) {
+        std::wstring rollback;
+        if (!enginePatched) {
+            std::wstring rerr;
+            std::vector<BYTE> rb;
+            std::wstring rsha;
+            bool ok = WriteFileAtomic(info.dllPath, engineOriginal, rerr) &&
+                      ReadFileAll(info.dllPath, rb, rerr) &&
+                      Sha256Hex(rb.data(), rb.size(), rsha) && rsha == kShaOriginal;
+            rollback = ok ? L"\r\n\r\nEngine.dll 已回滚为原版。"
+                          : L"\r\n\r\n警告：Engine.dll 回滚失败，请点击“还原原版”。";
+        }
+        return Fail(L"安装失败：键位修复写入失败", kfErr + rollback);
     }
 
     OpOutcome o;
-    o.kind = OpKind::Patched;
-    o.title = L"宽屏补丁已成功应用";
-    o.detail = L"Engine.dll 已更新为支持 16:9 / 16:10 的版本。\r\n"
-               L"16:9 与 16:10 分辨率将出现在游戏中；21:9、4:3 仍被过滤。\r\n\r\n" +
-               CommonInfo(info) + L"补丁前 SHA256：" + kShaOriginal + L"\r\n" +
-               L"补丁后 SHA256：" + kShaPatched + L"\r\n" +
-               L"备份文件：" + info.backupPath +
-               (backupCreated ? L"（本次已创建）" : L"（已存在）") + L"\r\n\r\n" +
-               L"如需还原，点击“还原原版”即可。";
+    o.kind = (enginePatched && kf.allPatched()) ? OpKind::AlreadyPatched : OpKind::Patched;
+    o.title = enginePatched && kf.allPatched() ? L"宽屏补丁与键位修复均已安装"
+                                               : L"宽屏补丁与键位修复已成功应用";
+    o.detail = L"游戏目录：" + info.dir + L"\r\n\r\n" +
+               (enginePatched ? L"Engine.dll：已是 16:9 / 16:10 宽屏补丁版本，未改动。\r\n"
+                              : L"Engine.dll：已更新为支持 16:9 / 16:10 的版本。\r\n") +
+               kfSummary + L"\r\n" + L"Engine 备份：" + info.backupPath +
+               (info.backupExists ? (backupCreated ? L"" : L"（已存在）")
+                                  : (backupCreated ? L"（本次已创建）" : L"（无）")) +
+               L"\r\n\r\n" +
+               (enginePatched ? L"" : L"Engine SHA256（补丁后）：" + std::wstring(kShaPatched) + L"\r\n") +
+               L"键位保存方法：游戏内 Settings → Controls 修改键位后点击 Apply，\r\n"
+               L"退出并重新启动游戏，键位会从注册表恢复。\r\n\r\n" +
+               L"如需还原，点击“卸载补丁”即可。";
     return o;
 }
 
@@ -542,71 +572,95 @@ static OpOutcome RestoreOriginal(const std::wstring& rawDir)
         return Fail(L"还原失败：无法读取目标目录",
                     info.error + L"\r\n\r\n未修改任何文件。");
     }
-    if (info.state == State::Original) {
-        OpOutcome o;
-        o.kind = OpKind::AlreadyOriginal;
-        o.title = L"当前已是原版";
-        o.detail = L"Engine.dll 已经是原版文件，无需还原。\r\n\r\n" + CommonInfo(info);
-        return o;
+
+    KeyFixStatus kf;
+    std::wstring kfErr;
+    if (!KfPrecheckRestore(info.dir, kEnglish, kf, kfErr)) {
+        return Fail(L"还原失败：键位修复无法还原",
+                    kfErr + L"\r\n\r\n未修改任何文件。");
     }
-    bool haveBackup = info.backupExists && info.backupValid;
+
+    bool engineRestored = false;
     bool reconstructed = false;
-    std::vector<BYTE> originalData;
     std::wstring err;
+    if (info.state != State::Original) {
+        bool haveBackup = info.backupExists && info.backupValid;
+        std::vector<BYTE> originalData;
+        if (haveBackup) {
+            if (!ReadFileAll(info.backupPath, originalData, err))
+                return Fail(L"还原失败：无法读取备份", err + L"\r\n\r\n未修改任何文件。");
+        } else if (info.state == State::Patched || info.state == State::Old16x9) {
+            if (!ReadFileAll(info.dllPath, originalData, err))
+                return Fail(L"还原失败：无法读取 Engine.dll",
+                            err + L"\r\n\r\n未修改任何文件。");
+            if (originalData.size() != kEngineSize) {
+                return Fail(L"还原失败：文件大小异常",
+                            L"Engine.dll 大小与已知版本不一致，无法重建原版。\r\n\r\n"
+                            L"未修改任何文件。请使用 Steam 的“验证游戏文件完整性”。");
+            }
+            memcpy(originalData.data() + (size_t)kCodeOffset, kOrigCode, sizeof(kOrigCode));
+            memcpy(originalData.data() + (size_t)kConstOffset, kConst075, sizeof(kConst075));
+            std::wstring rebuiltSha;
+            if (!Sha256Hex(originalData.data(), originalData.size(), rebuiltSha) ||
+                rebuiltSha != kShaOriginal) {
+                return Fail(L"还原失败：无法重建原版",
+                            L"当前文件与已知补丁版本一致，但重建结果校验失败。\r\n\r\n"
+                            L"未修改任何文件。请使用 Steam 的“验证游戏文件完整性”。");
+            }
+            reconstructed = true;
+        } else {
+            return Fail(L"还原失败：未找到备份",
+                        L"未找到有效的原版备份文件：\r\n" + info.backupPath +
+                            L"\r\n\r\n当前 Engine.dll 也不是已知的补丁版本，无法自动还原。\r\n"
+                            L"请使用 Steam 的“验证游戏文件完整性”，或手动从原版备份还原。");
+        }
 
-    if (haveBackup) {
-        if (!ReadFileAll(info.backupPath, originalData, err))
-            return Fail(L"还原失败：无法读取备份", err + L"\r\n\r\n未修改任何文件。");
-    } else if (info.state == State::Patched || info.state == State::Old16x9) {
-        if (!ReadFileAll(info.dllPath, originalData, err))
-            return Fail(L"还原失败：无法读取 Engine.dll", err + L"\r\n\r\n未修改任何文件。");
-        if (originalData.size() != kEngineSize) {
-            return Fail(L"还原失败：文件大小异常",
-                        L"Engine.dll 大小与已知版本不一致，无法重建原版。\r\n\r\n"
-                        L"未修改任何文件。请使用 Steam 的“验证游戏文件完整性”。");
+        if (!EnsureWritable(info.dllPath, err))
+            return Fail(L"还原失败：目标文件不可写", err + L"\r\n\r\n未修改任何文件。");
+
+        if (!WriteFileAtomic(info.dllPath, originalData, err))
+            return Fail(L"还原失败：写入 Engine.dll 失败", err);
+
+        std::vector<BYTE> verify;
+        std::wstring verifySha;
+        if (!ReadFileAll(info.dllPath, verify, err) ||
+            !Sha256Hex(verify.data(), verify.size(), verifySha) || verifySha != kShaOriginal) {
+            return Fail(L"还原失败：写入后校验失败",
+                        L"Engine.dll 写入完成但校验未通过。\r\n"
+                        L"备份文件：" + info.backupPath);
         }
-        memcpy(originalData.data() + (size_t)kCodeOffset, kOrigCode, sizeof(kOrigCode));
-        memcpy(originalData.data() + (size_t)kConstOffset, kConst075, sizeof(kConst075));
-        std::wstring rebuiltSha;
-        if (!Sha256Hex(originalData.data(), originalData.size(), rebuiltSha) ||
-            rebuiltSha != kShaOriginal) {
-            return Fail(L"还原失败：无法重建原版",
-                        L"当前文件与已知补丁版本一致，但重建结果校验失败。\r\n\r\n"
-                        L"未修改任何文件。请使用 Steam 的“验证游戏文件完整性”。");
-        }
-        reconstructed = true;
-    } else {
-        return Fail(L"还原失败：未找到备份",
-                    L"未找到有效的原版备份文件：\r\n" + info.backupPath +
-                        L"\r\n\r\n当前 Engine.dll 也不是已知的补丁版本，无法自动还原。\r\n"
-                        L"请使用 Steam 的“验证游戏文件完整性”，或手动从原版备份还原。");
+        engineRestored = true;
     }
 
-    if (!EnsureWritable(info.dllPath, err))
-        return Fail(L"还原失败：目标文件不可写", err + L"\r\n\r\n未修改任何文件。");
-
-    if (!WriteFileAtomic(info.dllPath, originalData, err))
-        return Fail(L"还原失败：写入 Engine.dll 失败", err);
-
-    std::vector<BYTE> verify;
-    std::wstring verifySha;
-    if (!ReadFileAll(info.dllPath, verify, err) ||
-        !Sha256Hex(verify.data(), verify.size(), verifySha) || verifySha != kShaOriginal) {
-        return Fail(L"还原失败：写入后校验失败",
-                    L"Engine.dll 写入完成但校验未通过。\r\n"
-                    L"备份文件：" + info.backupPath);
+    std::wstring kfSummary;
+    if (!KfRestore(info.dir, kEnglish, kfSummary, kfErr)) {
+        std::wstring note = engineRestored ? L"\r\n\r\nEngine.dll 已还原为原版。" : L"";
+        return Fail(L"还原失败：键位修复无法还原", kfErr + note);
     }
 
+    std::wstring regErr;
+    int removed = KfRemoveSavedBindings(kEnglish, regErr);
+    std::wstring regLine;
+    if (removed < 0)
+        regLine = L"清理保存的键位数据失败：" + regErr;
+    else if (removed == 0)
+        regLine = L"注册表中没有保存的键位数据。";
+    else
+        regLine = Fmt(L"已删除注册表中保存的键位数据（FSB_*）：%d 项。", removed);
+
+    bool changed = engineRestored || kf.anyPatched();
     OpOutcome o;
-    o.kind = OpKind::Restored;
-    o.title = L"已还原为原版";
-    o.detail = reconstructed
-                   ? L"未找到有效备份，已根据已知补丁版本重建原版并写回。\r\n\r\n" +
-                         CommonInfo(info) + L"当前 SHA256：" + kShaOriginal + L"\r\n" +
-                         L"如需再次安装补丁，点击“返回”后重新安装。"
-                   : L"Engine.dll 已恢复为原始版本，宽屏补丁已移除。\r\n\r\n" +
-                         CommonInfo(info) + L"当前 SHA256：" + kShaOriginal + L"\r\n" +
-                         L"备份文件保留在原处，可再次安装补丁。";
+    o.kind = changed ? OpKind::Restored : OpKind::AlreadyOriginal;
+    o.title = changed ? L"已还原为原版" : L"当前已是原版";
+    o.detail = L"游戏目录：" + info.dir + L"\r\n\r\n" +
+               (engineRestored
+                    ? (reconstructed
+                           ? L"Engine.dll：未找到有效备份，已根据已知补丁版本重建原版并写回。\r\n"
+                           : L"Engine.dll：已恢复为原始版本，宽屏补丁已移除。\r\n")
+                    : L"Engine.dll：已是原版，未改动。\r\n") +
+               kfSummary + regLine + L"\r\n\r\n" +
+               (engineRestored ? L"Engine SHA256（当前）：" + std::wstring(kShaOriginal) + L"\r\n" : L"") +
+               L"备份文件保留在原处，可再次安装补丁。";
     return o;
 }
 
@@ -790,6 +844,53 @@ static void CliEmit(const std::wstring& s)
     CliLogLine(s);
 }
 
+static const wchar_t* OverallStateName(const Info& i, const KeyFixStatus& kf)
+{
+    bool engineBad = i.state == State::Missing || i.state == State::Error;
+    bool scriptBad = kf.gs.state == ScriptState::Missing || kf.sm.state == ScriptState::Missing ||
+                     kf.gs.state == ScriptState::Error || kf.sm.state == ScriptState::Error;
+    if (engineBad || scriptBad)
+        return (i.state == State::Error || kf.gs.state == ScriptState::Error ||
+                kf.sm.state == ScriptState::Error)
+                   ? L"error"
+                   : L"missing";
+    if (i.state == State::Old16x9)
+        return L"old-16x9-only";
+    if (i.state == State::Unknown || kf.gs.state == ScriptState::Unknown ||
+        kf.sm.state == ScriptState::Unknown)
+        return L"unknown";
+    bool enginePatched = i.state == State::Patched;
+    if (enginePatched && kf.allPatched())
+        return L"patched";
+    if (enginePatched && !kf.anyPatched())
+        return L"wide-screen-only";
+    if (!enginePatched && kf.allPatched())
+        return L"keyfix-only";
+    if (enginePatched || kf.anyPatched())
+        return L"partial";
+    return L"original";
+}
+
+static void CliEmitOutcome(const OpOutcome& o)
+{
+    CliEmit(Fmt(L"RESULT=%ls", o.ok() ? L"OK" : L"FAIL"));
+    CliEmit(Fmt(L"MESSAGE=%ls", o.title.c_str()));
+    size_t start = 0;
+    const std::wstring& line = o.detail;
+    while (start < line.size()) {
+        size_t nl = line.find(L'\n', start);
+        std::wstring part =
+            line.substr(start, nl == std::wstring::npos ? std::wstring::npos : nl - start);
+        if (!part.empty() && part.back() == L'\r')
+            part.pop_back();
+        CliEmit(L"DETAIL=" + part);
+        if (nl == std::wstring::npos)
+            break;
+        start = nl + 1;
+    }
+}
+
+
 static int CliMain(int argc, wchar_t** argv)
 {
     CliInit();
@@ -820,11 +921,22 @@ static int CliMain(int argc, wchar_t** argv)
 
     if (action == L"--check") {
         Info i = Inspect(dir);
+        KeyFixStatus kf = KfInspectStatus(dir);
         CliEmit(Fmt(L"STATE=%ls", StateName(i.state)));
+        CliEmit(Fmt(L"ENGINE_STATE=%ls", StateName(i.state)));
         CliEmit(Fmt(L"SIZE=%lu", (unsigned long)i.size));
         CliEmit(Fmt(L"SHA256=%ls", i.sha.c_str()));
         CliEmit(Fmt(L"BACKUP=%ls",
                     !i.backupExists ? L"absent" : (i.backupValid ? L"valid" : L"invalid")));
+        CliEmit(Fmt(L"GAMESETTINGS_STATE=%ls", ScriptStateName(kf.gs.state)));
+        CliEmit(Fmt(L"GAMESETTINGS_BACKUP=%ls", !kf.gs.backupExists
+                                                    ? L"absent"
+                                                    : (kf.gs.backupValid ? L"valid" : L"invalid")));
+        CliEmit(Fmt(L"SETTINGSMENU_STATE=%ls", ScriptStateName(kf.sm.state)));
+        CliEmit(Fmt(L"SETTINGSMENU_BACKUP=%ls", !kf.sm.backupExists
+                                                    ? L"absent"
+                                                    : (kf.sm.backupValid ? L"valid" : L"invalid")));
+        CliEmit(Fmt(L"OVERALL=%ls", OverallStateName(i, kf)));
         if (i.state == State::Missing || i.state == State::Error) {
             CliEmit(Fmt(L"MESSAGE=%ls", i.error.c_str()));
             CliEmit(L"RESULT=FAIL");
@@ -836,46 +948,26 @@ static int CliMain(int argc, wchar_t** argv)
 
     if (action == L"--patch") {
         OpOutcome o = ApplyPatch(dir);
-        CliEmit(Fmt(L"RESULT=%ls", o.ok() ? L"OK" : L"FAIL"));
-        CliEmit(Fmt(L"MESSAGE=%ls", o.title.c_str()));
-        for (const auto& line : {o.detail}) {
-            size_t start = 0;
-            while (start < line.size()) {
-                size_t nl = line.find(L'\n', start);
-                std::wstring part = line.substr(start, nl == std::wstring::npos ? std::wstring::npos : nl - start);
-                if (!part.empty() && part.back() == L'\r')
-                    part.pop_back();
-                CliEmit(L"DETAIL=" + part);
-                if (nl == std::wstring::npos)
-                    break;
-                start = nl + 1;
-            }
-        }
+        CliEmitOutcome(o);
         Info i = Inspect(dir);
+        KeyFixStatus kf = KfInspectStatus(dir);
         CliEmit(Fmt(L"STATE=%ls", StateName(i.state)));
+        CliEmit(Fmt(L"GAMESETTINGS_STATE=%ls", ScriptStateName(kf.gs.state)));
+        CliEmit(Fmt(L"SETTINGSMENU_STATE=%ls", ScriptStateName(kf.sm.state)));
+        CliEmit(Fmt(L"OVERALL=%ls", OverallStateName(i, kf)));
         CliEmit(Fmt(L"SHA256=%ls", i.sha.c_str()));
         return o.ok() ? 0 : 1;
     }
 
     if (action == L"--restore") {
         OpOutcome o = RestoreOriginal(dir);
-        CliEmit(Fmt(L"RESULT=%ls", o.ok() ? L"OK" : L"FAIL"));
-        CliEmit(Fmt(L"MESSAGE=%ls", o.title.c_str()));
-        for (const auto& line : {o.detail}) {
-            size_t start = 0;
-            while (start < line.size()) {
-                size_t nl = line.find(L'\n', start);
-                std::wstring part = line.substr(start, nl == std::wstring::npos ? std::wstring::npos : nl - start);
-                if (!part.empty() && part.back() == L'\r')
-                    part.pop_back();
-                CliEmit(L"DETAIL=" + part);
-                if (nl == std::wstring::npos)
-                    break;
-                start = nl + 1;
-            }
-        }
+        CliEmitOutcome(o);
         Info i = Inspect(dir);
+        KeyFixStatus kf = KfInspectStatus(dir);
         CliEmit(Fmt(L"STATE=%ls", StateName(i.state)));
+        CliEmit(Fmt(L"GAMESETTINGS_STATE=%ls", ScriptStateName(kf.gs.state)));
+        CliEmit(Fmt(L"SETTINGSMENU_STATE=%ls", ScriptStateName(kf.sm.state)));
+        CliEmit(Fmt(L"OVERALL=%ls", OverallStateName(i, kf)));
         CliEmit(Fmt(L"SHA256=%ls", i.sha.c_str()));
         return o.ok() ? 0 : 1;
     }
@@ -902,7 +994,7 @@ static const int kBaseH = 480;
 static const DWORD kStyle = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX |
                             WS_CLIPCHILDREN;
 static const DWORD kExStyle = WS_EX_APPWINDOW;
-static const wchar_t* kAppTitle = L"《空中打击：反恐战队》 宽屏补丁";
+static const wchar_t* kAppTitle = L"《空中打击：反恐战队》 宽屏补丁 + 键位修复";
 
 static HWND g_hwnd = nullptr;
 static HWND g_hTitle = nullptr;
@@ -1046,21 +1138,30 @@ static void ApplyFonts()
 
 static std::wstring StateText(const Info& i)
 {
+    std::wstring s;
     switch (i.state) {
     case State::Original:
-        return L"原版 Engine.dll，可以安装宽屏补丁。";
+        s = L"Engine.dll：原版，可以安装补丁。";
+        break;
     case State::Patched:
-        return L"已安装 16:9 / 16:10 宽屏补丁。";
+        s = L"Engine.dll：已安装 16:9 / 16:10 宽屏补丁。";
+        break;
     case State::Old16x9:
-        return L"检测到旧版“仅 16:9”补丁，建议先卸载再安装。";
+        s = L"Engine.dll：检测到旧版“仅 16:9”补丁，建议先还原再安装。";
+        break;
     case State::Unknown:
-        return L"Engine.dll 与已知版本不一致，操作已停止。";
+        s = L"Engine.dll：与已知版本不一致，操作已停止。";
+        break;
     case State::Missing:
-        return L"目录中没有 Engine.dll。";
+        s = L"目录中没有 Engine.dll。";
+        break;
     case State::Error:
-        return i.error.empty() ? L"无法读取 Engine.dll。" : i.error;
+        s = i.error.empty() ? L"无法读取 Engine.dll。" : i.error;
+        break;
     }
-    return L"";
+    if (i.state != State::Missing && i.state != State::Error && !i.dir.empty())
+        s += L"\r\n" + KfStatusText(KfInspectStatus(i.dir), kEnglish);
+    return s;
 }
 
 static void AppendLogText(const std::wstring& s)
@@ -1124,14 +1225,13 @@ static std::wstring ShortenHashes(const std::wstring& s)
     return out;
 }
 
-static void LogOutcome(const OpOutcome& o)
+static void LogIndented(const std::wstring& text)
 {
-    LogStamp(o.title);
     size_t start = 0;
-    const std::wstring& d = o.detail;
-    while (start <= d.size()) {
-        size_t nl = d.find(L'\n', start);
-        std::wstring line = d.substr(start, nl == std::wstring::npos ? std::wstring::npos : nl - start);
+    while (start <= text.size()) {
+        size_t nl = text.find(L'\n', start);
+        std::wstring line =
+            text.substr(start, nl == std::wstring::npos ? std::wstring::npos : nl - start);
         if (!line.empty() && line.back() == L'\r')
             line.pop_back();
         if (!line.empty())
@@ -1140,6 +1240,12 @@ static void LogOutcome(const OpOutcome& o)
             break;
         start = nl + 1;
     }
+}
+
+static void LogOutcome(const OpOutcome& o)
+{
+    LogStamp(o.title);
+    LogIndented(o.detail);
     AppendLogText(L"");
 }
 
@@ -1161,19 +1267,22 @@ static void RefreshState(bool logInfo)
     Info i = Inspect(g_dir);
     if (logInfo) {
         LogStamp(L"游戏目录：" + g_dir);
-        LogStamp(L"当前状态：" + StateText(i));
+        LogStamp(L"当前状态：");
+        LogIndented(StateText(i));
         if (!i.sha.empty())
-            AppendLogText(L"    SHA256：" + ShortHash(i.sha));
+            AppendLogText(L"    Engine SHA256：" + ShortHash(i.sha));
         if (i.backupExists)
-            AppendLogText(L"    备份文件：" + i.backupPath +
+            AppendLogText(L"    Engine 备份：" + i.backupPath +
                           (i.backupValid ? L"（校验通过）" : L"（校验失败）"));
+        LogIndented(KfStatusDetail(KfInspectStatus(g_dir), kEnglish));
     }
 }
 
 static void StartupLog()
 {
-    LogStamp(L"Fair Strike 宽屏补丁工具已启动。");
-    LogStamp(L"支持 16:9 与 16:10；21:9、4:3 仍被过滤。");
+    LogStamp(L"Fair Strike 宽屏补丁 + 键位修复工具已启动。");
+    LogStamp(L"宽屏：支持 16:9 与 16:10；21:9、4:3 仍被过滤。");
+    LogStamp(L"键位：在游戏内改键并点击 Apply 后，重启不再丢失。");
     if (g_dir.empty())
         LogStamp(L"未自动检测到游戏目录，请点击“浏览...”选择。");
     else
@@ -1245,7 +1354,7 @@ static void OnInstall()
         return;
     }
     SetBusy(true);
-    LogStamp(L"开始安装宽屏补丁...");
+    LogStamp(L"开始安装宽屏补丁与键位修复...");
     OpOutcome o = ApplyPatch(g_dir);
     LogOutcome(o);
     RefreshState(false);
@@ -1273,7 +1382,7 @@ static void OnUninstall()
         return;
     }
     SetBusy(true);
-    LogStamp(L"开始卸载宽屏补丁...");
+    LogStamp(L"开始卸载补丁与键位修复...");
     OpOutcome o = RestoreOriginal(g_dir);
     LogOutcome(o);
     RefreshState(false);
@@ -1289,7 +1398,7 @@ static void CreateControls(HWND hwnd)
     if (!g_whiteBrush)
         g_whiteBrush = CreateSolidBrush(RGB(255, 255, 255));
 
-    g_hTitle = CreateWindowExW(0, L"STATIC", L"《空中打击：反恐战队》 宽屏补丁",
+    g_hTitle = CreateWindowExW(0, L"STATIC", L"《空中打击：反恐战队》 宽屏补丁 + 键位修复",
                                WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 0, 10, 10, hwnd, nullptr,
                                inst, nullptr);
     g_hLabel1 = CreateWindowExW(0, L"STATIC", L"游戏根目录",
