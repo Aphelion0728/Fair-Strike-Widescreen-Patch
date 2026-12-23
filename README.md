@@ -2,7 +2,7 @@
 
 # 《空中打击：反恐战队》宽屏补丁
 
-为 Steam 版启用 16:9 / 16:10 宽屏渲染
+为Steam版《空中打击：反恐战队》（Fair Strike）启用16:9和16:10宽屏渲染
 
 <a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/releases/tag/v1.1.0"><img alt="release v1.1.0" src="https://img.shields.io/badge/release-v1.1.0-2ea44f?style=flat-square"></a>
 <a href="https://github.com/Aphelion0728/Fair-Strike-Widescreen-Patch/blob/main/LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/Aphelion0728/Fair-Strike-Widescreen-Patch?style=flat-square&label=license"></a>
@@ -17,7 +17,7 @@
 
 ---
 
-**Fair Strike 宽屏补丁** 是一个非官方单文件工具，为《空中打击：反恐战队》（Fair Strike）Steam 版启用 16:9 / 16:10 宽屏渲染。选择游戏根目录并点击安装即可完成；工具会在修改前校验原版文件、自动备份，并支持随时还原。中文版与英文版两个 exe 并存，功能与校验逻辑完全一致，仅界面语言不同。
+**《空中打击：反恐战队》宽屏补丁** 是一个非官方补丁，为Steam版《空中打击：反恐战队》（Fair Strike）启用16:9和16:10宽屏渲染分辨率支持。选择游戏根目录并点击安装即可完成；工具会在修改前校验原版文件、自动备份，并支持随时还原。中文版与英文版两个exe文件功能与校验逻辑完全一致，仅界面语言不同。
 
 ## 下载
 
